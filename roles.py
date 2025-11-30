@@ -1,3 +1,3 @@
 '''
-This file is in charge of of the menu and actions for when the users select their account(Customer, Stylist, Admin)
+This file is in charge of the menu and actions for when the users logs in their account(Customer, Stylist, Admin)
 '''
