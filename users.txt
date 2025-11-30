@@ -1,0 +1,22 @@
+# username,password,role
+
+
+Jonathan, 1234, customer
+Jonathan, 1234, stylist
+Jonathan, 1234, admin
+
+Vinh,1234, customer
+Vinh,1234, stylist
+Vinh,1234, admin
+
+Jose,1234,customer
+Jose,1234,stylist
+Jose,1234,admin
+
+Emiliano,1234,customer
+Emiliano,1234,stylist
+Emiliano,1234,admin
+
+Tewodros,1234,customer
+Tewodros,1234,stylist
+Tewodros,1234,admin
