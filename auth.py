@@ -5,7 +5,6 @@ this will as validate if the user is in the users.txt file
 
 def login(role_input):
     user_files = open('users.txt', 'r')
-    next(user_files)        #skip first line
     
     #login input
     user_input = input("Username: ")
@@ -26,5 +25,5 @@ def login(role_input):
             
     user_files.close()
     #return false if login info is not found
-    print("Invalid Login Info")
+    print("Invalid Login Info\n")
     return False
