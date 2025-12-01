@@ -1,5 +1,3 @@
-# roles.py
-
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
 from data import save_appointments 
