@@ -21,7 +21,7 @@ def login(role_input):
         #test info with user file
         if(username == user_input and role == role_input):
             if(password == pass_input):
-                return True
+                return username
             
     user_files.close()
     #return false if login info is not found
