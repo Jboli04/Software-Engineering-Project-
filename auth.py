@@ -7,8 +7,8 @@ def login(role_input):
     user_files = open('users.txt', 'r')
     
     #login input
-    user_input = input("Username: ")
-    pass_input = input("Password: ")
+    user_input = input("Username: ").lower()
+    pass_input = input("Password: ").lower()
     
     for line in user_files:
         line = line.strip()

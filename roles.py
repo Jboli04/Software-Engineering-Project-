@@ -1,314 +1,410 @@
-# roles.py
-from datetime import datetime, timedelta
-from typing import List, Dict, Optional
-from data import save_appointments
 
-ISO = "%Y-%m-%dT%H:%M"
-SLOT_MIN = 30
-WORK_START = "09:00"
-WORK_END   = "17:00"
+'''
+This file is in charge of of the menu and actions for when the users select their account(Customer, Stylist, Admin)
+'''
 
-def _next_id(appointments: List[Dict]) -> int:
-    return (max((a["id"] for a in appointments), default=0) + 1)
 
-def _overlaps(a_start: str, a_end: str, b_start: str, b_end: str) -> bool:
-    try:
-        s1, e1 = datetime.strptime(a_start, ISO), datetime.strptime(a_end, ISO)
-        s2, e2 = datetime.strptime(b_start, ISO), datetime.strptime(b_end, ISO)
-    except ValueError:
-        return False
-    return s1 < e2 and s2 < e1
+from data import save_appointments, save_bookings
 
-def _dt(day_str: str, hm: str) -> datetime:
-    return datetime.strptime(f"{day_str}T{hm}", "%Y-%m-%dT%H:%M")
 
-def _iso(dtobj: datetime) -> str:
-    return dtobj.strftime(ISO)
+# --------------------------------------------------- Check/Show Appointments ----------------------------------------------
 
-def _disp(s: str) -> str:
-    return s.replace("T", " ")
-
-def _pick_id(rows: List[Dict], prompt: str) -> Optional[int]:
-    if not rows:
-        print("None.")
-        return None
-    for a in rows:
-        print(
-            f"#{a['id']:>3} {_disp(a['start'])}–{_disp(a['end'])} | "
-            f"stylist:{a.get('stylist','')} | client:{a.get('client','') or '-'} "
-            f"| svc:{a.get('service','') or '-'} | {a.get('status','')}"
-        )
-    raw = input(prompt).strip()
-    if not raw:
-        return None
-    try:
-        return int(raw)
-    except ValueError:
-        print("Invalid ID.")
-        return None
-
-def _available_slots_for(stylist: str, day_str: str, appointments: List[Dict]) -> List[str]:
-    start = _dt(day_str, WORK_START)
-    end   = _dt(day_str, WORK_END)
-    slots: List[str] = []
-    cur = start
-    while cur + timedelta(minutes=SLOT_MIN) <= end:
-        slot_start = _iso(cur)
-        slot_end   = _iso(cur + timedelta(minutes=SLOT_MIN))
-        clash = False
-        for a in appointments:
-            if a.get("stylist") == stylist and a.get("status") not in {"CANCELLED", "NO_SHOW"}:
-                if _overlaps(a["start"], a["end"], slot_start, slot_end):
-                    clash = True
-                    break
-        if not clash:
-            slots.append(slot_start)
-        cur += timedelta(minutes=SLOT_MIN)
-    return slots
-
-def _client_view_slots(appointments: List[Dict]) -> None:
-    # list OPEN slots, optional filters
-    filt = input("Filter by stylist/day? (y/N): ").strip().lower() == "y"
-    stylist = ""
-    day     = ""
-    if filt:
-        stylist = input("Stylist (or blank): ").strip()
-        day     = input("Day (YYYY-MM-DD or blank): ").strip()
-
-    rows = [a for a in appointments if a.get("status") == "OPEN"]
-    if stylist:
-        rows = [a for a in rows if a.get("stylist") == stylist]
-    if day:
-        try:
-            want = datetime.strptime(day, "%Y-%m-%d").date()
-            rows = [a for a in rows if datetime.strptime(a["start"], ISO).date() == want]
-        except ValueError:
-            print("Invalid day; ignoring filter.")
-
-    _pick_id(rows, "Open slots listed above (press Enter to continue): ")  # just display
-
-def _client_book_slot(username: str, appointments: List[Dict]) -> None:
-    # choose from OPEN slots by ID → become REQUESTED (stylist can accept/decline)
-    rows = [a for a in appointments if a.get("status") == "OPEN"]
-    sel  = _pick_id(rows, "Pick OPEN slot ID to request: ")
-    if sel is None:
+def show_appointments(appointments):
+    if not appointments:
+        print("No available appointments.")
         return
-    for a in appointments:
-        if a["id"] == sel and a.get("status") == "OPEN":
-            a["client"] = username
-            a["service"] = "General"
-            a["status"] = "REQUESTED"
-            save_appointments(appointments)
-            print(f"Requested #{sel} at {_disp(a['start'])}. Await stylist decision.")
-            return
-    print("Not found or not OPEN.")
+    print("\nAvailable appointments:")
 
-def _client_cancel(username: str, appointments: List[Dict]) -> None:
-    mine = [a for a in appointments if a.get("client") == username and a.get("status") in {"CONFIRMED","REQUESTED"}]
-    sel  = _pick_id(mine, "ID to cancel: ")
-    if sel is None:
+    # appt is [date, time, stylist] our counter i starts at 1
+    #because if we start at 0 then our fist number in the list would be 0 and not 1 we are used to start a list with 1 not 0
+
+    i = 1  # start counting 
+    for appt in appointments:
+        date, time, stylist = appt
+        print(f"{i}. {date} at {time} with {stylist}")
+        i += 1  # increase the counter each time
+    print()
+
+
+def show_bookings(bookings):
+    if not bookings:
+        print("No bookings.")
         return
-    for a in appointments:
-        if a["id"] == sel and a.get("client") == username and a.get("status") in {"CONFIRMED","REQUESTED"}:
-            a["status"] = "CANCELLED"
-            save_appointments(appointments)
-            print(f"Cancelled #{sel}.")
-            return
-    print("Not found.")
+    print("\nAll bookings:")
 
-def _client_view(username: str, appointments: List[Dict]) -> None:
-    mine = [a for a in appointments if a.get("client") == username]
-    if not mine:
-        print("No appointments.")
-        return
-    mine.sort(key=lambda x: x["start"])
-    for a in mine:
-        print(f"#{a['id']:>3} {_disp(a['start'])}–{_disp(a['end'])} | stylist:{a['stylist']} | {a.get('service','-')} | {a['status']}")
+    # booking is [date, time, stylist] our counter i starts at 1
+    #because if we start at 0 then our fist number in the list would be 0 and not 1 we are used to start a list with 1 not 0
 
-def _stylist_view(username: str, appointments: List[Dict]) -> None:
-    mine = [a for a in appointments if a.get("stylist") == username and a.get("status") in {"OPEN","REQUESTED","CONFIRMED"}]
-    if not mine:
-        print("No upcoming.")
-        return
-    mine.sort(key=lambda x: (x["start"], x.get("status","")))
-    for a in mine:
-        print(f"#{a['id']:>3} {_disp(a['start'])}–{_disp(a['end'])} | "
-              f"client:{a.get('client') or '-'} | {a.get('service','-')} | {a['status']}")
+    i = 1  
+    for b in bookings:
+        client, date, time, stylist = b
+        print(f"{i}. {client} has {date} at {time} with {stylist}")
+        i += 1  
+    print()
 
-def _stylist_add(username: str, appointments: List[Dict]) -> None:
-    day = input("Day (YYYY-MM-DD): ").strip()
-    try:
-        datetime.strptime(day, "%Y-%m-%d")
-    except ValueError:
-        print("Invalid day.")
-        return
 
-    print("1) Publish whole day (every 30m)  2) Publish one 30m slot")
-    mode = input("> ").strip()
-    created = 0
+# ------------------------------------------------------------------------------ Client (Customer) Menu ----------------------------------------------------------
 
-    if mode == "1":
-        for s in _available_slots_for(username, day, appointments):
-            slot_end = _iso(datetime.strptime(s, ISO) + timedelta(minutes=SLOT_MIN))
-            new_id = _next_id(appointments)
-            appointments.append({
-                "id": new_id, "client": None, "stylist": username,
-                "service": None, "start": s, "end": slot_end, "status": "OPEN"
-            })
-            created += 1
-    elif mode == "2":
-        hm = input("Start time (HH:MM): ").strip()
-        try:
-            start = _iso(_dt(day, hm))
-        except ValueError:
-            print("Bad time.")
-            return
-        end = _iso(datetime.strptime(start, ISO) + timedelta(minutes=SLOT_MIN))
-        for a in appointments:
-            if a.get("stylist") == username and a.get("status") not in {"CANCELLED","NO_SHOW"}:
-                if _overlaps(a["start"], a["end"], start, end):
-                    print("Overlaps existing item.")
-                    return
-        new_id = _next_id(appointments)
-        appointments.append({
-            "id": new_id, "client": None, "stylist": username,
-            "service": None, "start": start, "end": end, "status": "OPEN"
-        })
-        created = 1
-    else:
-        print("Cancelled.")
-        return
-
-    save_appointments(appointments)
-    print(f"Published {created} OPEN slot(s) for {day}.")
-
-def _stylist_remove(username: str, appointments: List[Dict]) -> None:
-    mine = [a for a in appointments if a.get("stylist") == username and a.get("status") == "CONFIRMED"]
-    sel  = _pick_id(mine, "ID to remove: ")
-    if sel is None:
-        return
-    for a in appointments:
-        if a["id"] == sel and a.get("stylist") == username and a.get("status") == "CONFIRMED":
-            a["status"] = "CANCELLED"
-            save_appointments(appointments)
-            print(f"Removed #{sel}.")
-            return
-    print("Not found.")
-
-def _stylist_mark(username: str, appointments: List[Dict], to_status: str, label: str) -> None:
-    mine = [a for a in appointments if a.get("stylist") == username and a.get("status") == "CONFIRMED"]
-    sel  = _pick_id(mine, f"ID to mark {label}: ")
-    if sel is None:
-        return
-    for a in appointments:
-        if a["id"] == sel and a.get("stylist") == username and a.get("status") == "CONFIRMED":
-            a["status"] = to_status
-            save_appointments(appointments)
-            print(f"{label} #{sel}.")
-            return
-    print("Not found.")
-
-def _stylist_accept(username: str, appointments: List[Dict]) -> None:
-    rows = [a for a in appointments if a.get("stylist")==username and a.get("status")=="REQUESTED"]
-    sel = _pick_id(rows, "ID to ACCEPT: ")
-    if sel is None:
-        return
-    for a in appointments:
-        if a["id"] == sel and a.get("stylist")==username and a.get("status")=="REQUESTED":
-            a["status"] = "CONFIRMED"
-            save_appointments(appointments)
-            print(f"Accepted #{sel}.")
-            return
-    print("Not found.")
-
-def _stylist_decline(username: str, appointments: List[Dict]) -> None:
-    rows = [a for a in appointments if a.get("stylist")==username and a.get("status")=="REQUESTED"]
-    sel = _pick_id(rows, "ID to DECLINE: ")
-    if sel is None:
-        return
-    for a in appointments:
-        if a["id"] == sel and a.get("stylist")==username and a.get("status")=="REQUESTED":
-            a["status"] = "CANCELLED"
-            a["client"] = None
-            save_appointments(appointments)
-            print(f"Declined #{sel}. Slot released.")
-            return
-    print("Not found.")
-
-def _admin_view_daily(appointments: List[Dict]) -> None:
-    d = input("Date (YYYY-MM-DD): ").strip()
-    try:
-        day = datetime.strptime(d, "%Y-%m-%d").date()
-    except ValueError:
-        print("Invalid date.")
-        return
-    rows = [a for a in appointments if datetime.strptime(a["start"], ISO).date() == day]
-    if not rows:
-        print("No appointments for that day.")
-        return
-    rows.sort(key=lambda a: (a.get("stylist",""), a["start"]))
-    print("\nStylist       |  ID | Start            | End              | Client     | Service     | Status")
-    print("-"*90)
-    for a in rows:
-        print(f"{a.get('stylist',''):<13}| {a['id']:>3} | {_disp(a['start']):<16} | {_disp(a['end']):<16} | "
-              f"{(a.get('client') or '-'): <10} | {(a.get('service') or '-'): <11} | {a.get('status','')}")
-
-def client_menu(username: str, appointments: List[Dict], bookings: List[Dict]) -> None:
+def client_menu(client_name, appointments, bookings):
     while True:
-        print("\nCustomer Menu")
-        print("1) View available (OPEN) slots")
-        print("2) Request an OPEN slot")
-        print("3) Cancel my appointment")
-        print("4) View my appointments")
-        print("5) Back")
-        choice = input("> ").strip()
+        print(f"\nClient Menu ({client_name})")
+        print("1. View available appointments")
+        print("2. Book an appointment")
+        print("3. View my appointments")
+        print("4. Cancel my appointment")
+        print("5. Log out")
+
+        choice = input("Choose an option: ").strip()
+
         if choice == "1":
-            _client_view_slots(appointments)
+            show_appointments(appointments)
+
         elif choice == "2":
-            _client_book_slot(username, appointments)
+            book_appointment_client(client_name, appointments, bookings)
+
         elif choice == "3":
-            _client_cancel(username, appointments)
+            view_client_appointments(client_name, bookings)
         elif choice == "4":
-            _client_view(username, appointments)
+            cancel_appointment_client(client_name, bookings, appointments)
         elif choice == "5":
+            # save when leaving
+            save_appointments(appointments)
+            save_bookings(bookings)
             break
+        
+        else:
+            print("Invalid choice, try again.")
 
-def stylist_menu(username: str, appointments: List[Dict], bookings: List[Dict]) -> None:
+
+def book_appointment_client(client_name, appointments, bookings):
+    if not appointments:
+        print("No appointments to book.")
+        return
+
+    show_appointments(appointments)
+
+    choice_str = input("Select appointment number to book: ").strip()
+    if not choice_str.isdigit():          # Makes sure the sure inputs a number 
+        print("Invalid choice.")
+        return
+    choice = int(choice_str)
+    
+    #Validates if the choice is an option in the list sincw we start counting at 1 we check if choice is greater than 1 
+    if choice < 1 or choice > len(appointments):          
+        print("Choice out of range.")
+        return
+
+    date, time, stylist = appointments.pop(choice - 1)
+    bookings.append([client_name, date, time, stylist])
+
+    print(f"Booked {date} at {time} with {stylist}.")
+
+
+def view_client_appointments(client_name, bookings):
+    print()
+    has_any = False
+    for client, date, time, stylist in bookings:
+        if client == client_name:
+            if not has_any:
+                print(f"Appointments for {client_name}:")
+                has_any = True
+            print(f"- {date} at {time} with {stylist}")
+    if not has_any:
+        print("You have no appointments.")
+    print()
+
+def cancel_appointment_client(client_name, bookings, appointments):
+    # Filter bookings for this customer
+    client_bookings = [b for b in bookings if b[0] == client_name]
+
+    if not client_bookings:
+        print("You have no appointments to cancel.")
+        return
+
+    print("\nYour booked appointments:")
+    for i, (client, date, time, stylist) in enumerate(client_bookings, start=1):
+        print(f"{i}. {date} at {time} with {stylist}")
+
+    choice_str = input("Select the number of the appointment to cancel: ").strip()
+    if not choice_str.isdigit():
+        print("Invalid input. Please enter a number.")
+        return
+    choice = int(choice_str)
+
+    if choice < 1 or choice > len(client_bookings):
+        print("Choice out of range.")
+        return
+
+    # Remove from bookings and return to appointments
+    to_remove = client_bookings[choice - 1]
+    bookings.remove(to_remove)
+
+    # Add back to available appointments
+    date, time, stylist = to_remove[1], to_remove[2], to_remove[3]
+    appointments.append([date, time, stylist])
+
+    print(f"Cancelled appointment.")
+
+
+# ------------------------------------------------------------------ Stylist Menu -------------------------------------------------------------------- 
+
+def stylist_menu(stylist_name, appointments, bookings):
     while True:
-        print("\nStylist Menu")
-        print("1) View my schedule")
-        print("2) Publish OPEN slots")
-        print("3) Accept a REQUEST")
-        print("4) Decline a REQUEST")
-        print("5) Remove CONFIRMED appointment")
-        print("6) Mark COMPLETE")
-        print("7) Mark NO-SHOW")
-        print("8) Back")
-        choice = input("> ").strip()
+        print(f"\nStylist Menu ({stylist_name})")
+        print("1. View my open appointments")
+        print("2. Add a new appointment slot")
+        print("3. Remove one of my open appointment slots")
+        print("4. Cancel a booked appointment with me")
+        print("5. Log out")
+
+        choice = input("Choose an option: ").strip()
+
         if choice == "1":
-            _stylist_view(username, appointments)
+            show_stylist_appointments(stylist_name, appointments)
+
         elif choice == "2":
-            _stylist_add(username, appointments)
+            add_appointment_slot(stylist_name, appointments)
+
         elif choice == "3":
-            _stylist_accept(username, appointments)
+            remove_appointment_slot(stylist_name, appointments)
         elif choice == "4":
-            _stylist_decline(username, appointments)
+            cancel_appointment_stylist(stylist_name, bookings, appointments)
+
         elif choice == "5":
-            _stylist_remove(username, appointments)
+            save_appointments(appointments)
+            save_bookings(bookings)
+            break
+        else:
+            print("Invalid choice, try again.")
+
+
+def show_stylist_appointments(stylist_name, appointments):
+    print(f"\nOpen appointments for stylist {stylist_name}:")
+    count = 0
+
+
+    i = 1  
+    for date, time, stylist in appointments:
+        if stylist == stylist_name:
+            print(f"{date} at {time}")
+            count += 1
+        i += 1  # increment counter
+
+    if count == 0:
+        print("No open appointments for you.")
+    print()
+
+
+def add_appointment_slot(stylist_name, appointments):
+    month = input("Enter month(MM): ").strip() 
+    day = input("Enter day(DD): ").strip()
+    year = input("Enter year(YYYY): ").strip()
+
+    # check if the inputs are valid
+    if not month or not day or not year:
+        print("Invalid date input.")
+        return
+
+    # Combine into a single date string
+    date = f"{month}/{day}/{year}"
+
+    # Ask user for time 
+    time = input("Enter the time (Hour : Minutes): ").strip()
+    if not time:
+        print("Invalid time input.")
+        return
+
+    # Add appointment
+    appointments.append([date, time, stylist_name])
+    print("Appointment time frame has been added ")
+
+def remove_appointment_slot(stylist_name, appointments):
+    owned = []
+    index = 0  # counter for the index
+    for appt in appointments:
+        date, time, stylist = appt
+        if stylist == stylist_name:
+            owned.append((index, appt))
+        index += 1  # increment the counter each loop
+
+
+    if not owned:
+        print("You have no open appointments to remove.")
+        return
+
+    print("\nYour open appointment slots:")
+    
+    display_index = 1  # start  counter at 1
+    for real_index, (date, time, stylist) in owned:
+        print(f"{display_index}. {date} at {time}")
+        display_index += 1  
+
+
+    choice_str = input("Select number to remove: ").strip()
+    if not choice_str.isdigit():
+        print("Invalid choice.")
+        return
+    choice = int(choice_str)
+
+    if choice < 1 or choice > len(owned):
+        print("Choice out of range.")
+        return
+
+    real_index, (date, time, stylist) = owned[choice - 1]
+    appointments.pop(real_index)
+    print(f"Removed appointment {date} at {time}.")
+def cancel_appointment_stylist(stylist_name, bookings, appointments):
+    # Filter bookings for this stylist
+    stylist_bookings = [b for b in bookings if b[3] == stylist_name]
+
+    if not stylist_bookings:
+        print("You have no booked appointments to cancel.")
+        return
+
+    print("\nBooked appointments with you:")
+    for i, (client, date, time, stylist) in enumerate(stylist_bookings, start=1):
+        print(f"{i}. {client} has {date} at {time}")
+
+    choice_str = input("Select the number of the appointment to cancel: ").strip()
+    if not choice_str.isdigit():
+        print("Invalid input. Please enter a number.")
+        return
+
+    choice = int(choice_str)
+    if choice < 1 or choice > len(stylist_bookings):
+        print("Choice out of range.")
+        return
+
+    # Remove from bookings
+    to_remove = stylist_bookings[choice - 1]
+    bookings.remove(to_remove)
+
+    # Option: add it back as an open appointment slot
+    client, date, time, stylist = to_remove
+    appointments.append([date, time, stylist_name])
+
+    print(f"Cancelled {client}'s appointment on {date} at {time}. The slot is now open again.")
+
+
+
+# ------------------------------------------------------------------------------------------- Admin (Manager) Menu ----------------------------------------------------------- 
+
+def manager_menu(manager_name, appointments, bookings):
+    while True:
+        print(f"\nAdmin Menu ({manager_name})")
+        print("1. View all open appointments")
+        print("2. View all bookings")
+        print("3. Add appointment slot (any stylist)")
+        print("4. Delete an appointment slot")
+        print("5. Cancel an appointment")
+        print("6. Log out")
+
+        choice = input("Choose an option: ").strip()
+
+        if choice == "1":
+            show_appointments(appointments)
+
+        elif choice == "2":
+            show_bookings(bookings)
+
+        elif choice == "3":
+            add_appointment_any_stylist(appointments)
+
+        elif choice == "4":
+            delete_appointment_slot(appointments)
+
+            break
+        elif choice == "5":
+           cancel_booking_admin(appointments, bookings)
+
         elif choice == "6":
-            _stylist_mark(username, appointments, "COMPLETED", "Complete")
-        elif choice == "7":
-            _stylist_mark(username, appointments, "NO_SHOW", "No-show")
-        elif choice == "8":
+            save_appointments(appointments)
+            save_bookings(bookings)
             break
+        else:
+            print("Invalid choice, try again.")
 
-def manager_menu(username: str, appointments: List[Dict], bookings: List[Dict]) -> None:
-    while True:
-        print("\nAdmin Menu")
-        print("1) View daily schedule")
-        print("2) Back")
-        choice = input("> ").strip()
-        if choice == "1":
-            _admin_view_daily(appointments)
-        elif choice == "2":
-            break
+
+def add_appointment_any_stylist(appointments):
+    day = input("Enter the Month(MM): ").strip()
+    month = input("Enter the Day(DD): ").strip()
+    year = input("Enter the year(YYYY): ").strip()
+
+    # Validate inputs
+    if not day or not month or not year:
+        print("Invalid date input.")
+        return
+
+
+    # Combine into MM-DD-YYYY
+    date = f"{month}-{day}-{year}"
+
+    # Collect time and stylist
+    time = input("Enter time (Hour:Minutes): ").strip()
+    stylist = input("Enter stylist name: ").strip()
+
+    if not time or not stylist:
+        print("Invalid input.")
+        return
+
+    # Add appointment
+    appointments.append([date, time, stylist])
+    print(f"Added appointment on {date} at {time} with stylist {stylist}.")
+
+
+def delete_appointment_slot(appointments):
+    if not appointments:
+        print("No appointments to delete.")
+        return
+
+    show_appointments(appointments)
+    choice_str = input("Select appointment number to delete: ").strip()
+    if not choice_str.isdigit():
+        print("Invalid choice.")
+        return
+    choice = int(choice_str)
+
+    if choice < 1 or choice > len(appointments):
+        print("Choice out of range.")
+        return
+
+    date, time, stylist = appointments.pop(choice - 1)
+    print(f"Deleted appointment {date} at {time} with {stylist}.")
+
+
+def cancel_booking_admin(appointments, bookings):
+    if not bookings:
+        print("There are no bookings to cancel.")
+        return
+
+    print("\nAll current bookings:")
+
+    # manual counter starting at 1
+    i = 1
+    for b in bookings:
+        client, date, time, stylist = b
+        print(f"{i}. {client} has {date} at {time} with {stylist}")
+        i += 1
+
+    choice_str = input("Select the number of the booking to cancel: ").strip()
+    if not choice_str.isdigit():
+        print("Invalid input. Please enter a number.")
+        return
+
+    choice = int(choice_str)
+    if choice < 1 or choice > len(bookings):
+        print("Choice out of range.")
+        return
+
+    # Remove from bookings (1-based menu → 0-based index)
+    client, date, time, stylist = bookings.pop(choice - 1)
+
+    # Add back to available appointments
+    appointments.append([date, time, stylist])
+
+    # 🔹 Save updated data back to text files
+    save_appointments(appointments)
+    save_bookings(bookings)
+
+    print(f"Cancelled booking for {client} on {date} at {time} with {stylist}.")
+

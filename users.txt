@@ -1,22 +1,23 @@
 # username,password,role
 
 
-Jonathan,1234,customer
-Jonathan,1234,stylist
-Jonathan,1234,admin
+jonathan,1234,customer
+jonathan,1234,stylist
+jonathan,1234,admin
 
-Vinh,1234,customer
-Vinh,1234,stylist
-Vinh,1234,admin
+vinh,1234,customer
+vinh,1234,stylist
+vinh,1234,admin
 
-Jose,1234,customer
+
+jose,1234,customer
 Jose,1234,stylist
-Jose,1234,admin
+jose,1234,admin
 
-Emiliano,1234,customer
-Emiliano,1234,stylist
-Emiliano,1234,admin
+emiliano,1234,customer
+emiliano,1234,stylist
+emiliano,1234,admin
 
-Tewodros,1234,customer
-Tewodros,1234,stylist
-Tewodros,1234,admin
+tewodros,1234,customer
+tewodros,1234,stylist
+tewodros,1234,admin

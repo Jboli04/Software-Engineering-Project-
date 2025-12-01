@@ -1,2 +1,0 @@
-
-This text file will save the load_bookings
