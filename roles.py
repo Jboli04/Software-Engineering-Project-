@@ -1,173 +1,243 @@
 """
 roles.py
-- Role constants, helpers, validation
-- Menus for CLIENT / STYLIST / ADMIN
-- In memory services & appointments
 """
 
-from typing import Final
+from __future__ import annotations
 from datetime import datetime, timedelta
 
-# roles
-ADMIN: Final[str] = "ADMIN"
-STYLIST: Final[str] = "STYLIST"
-CLIENT: Final[str] = "CLIENT"
-ALL_ROLES = {ADMIN, STYLIST, CLIENT}
-def is_admin(r:str)->bool: return r==ADMIN
-def is_stylist(r:str)->bool: return r==STYLIST
-def is_client(r:str)->bool: return r==CLIENT
-def ensure_valid_role(r:str)->str:
-    if r not in ALL_ROLES: raise ValueError(f"Unknown role: {r!r}. Expected {sorted(ALL_ROLES)}")
-    return r
-
 ISO = "%Y-%m-%dT%H:%M"
-SERVICES = [{"name":"Haircut","duration_min":30},{"name":"Hair Color","duration_min":60},{"name":"Trim","duration_min":15}]
-APPTS: list[dict] = []  # {id, client, stylist, service, start, end, status}
-notify = lambda e,p=None: print(f"[notify] {e} {p or ''}")
 
-# helpers
-def _svc_dur(name:str)->int|None:
-    for s in SERVICES:
-        if s["name"].lower()==name.lower(): return s["duration_min"]
-    return None
-def _next_id()->int: return (max((a["id"] for a in APPTS), default=0)+1)
-def _overlaps(a_start:str,a_end:str,b_start:str,b_end:str)->bool:
-    s1,e1 = datetime.strptime(a_start,ISO), datetime.strptime(a_end,ISO)
-    s2,e2 = datetime.strptime(b_start,ISO), datetime.strptime(b_end,ISO)
-    return s1<e2 and s2<e1
-def _pick_id(rows:list[dict], prompt:str)->int|None:
-    if not rows: print("None."); return None
-    for a in rows: print(f"#{a['id']} {a['start']} {a.get('client','')} {a.get('stylist','')} {a.get('service','')} {a['status']}")
-    try: return int(input(prompt).strip())
-    except ValueError: print("Invalid ID."); return None
+def _next_id(appointments: list[dict]) -> int:
+    return (max((a["id"] for a in appointments), default=0) + 1)
 
-# client actions
-def list_services()->None:
-    print("Services:"); [print(f" - {s['name']} ({s['duration_min']}m)") for s in SERVICES]
-def search_slots()->None:
-    day = input("Day (YYYY-MM-DD): ").strip()
-    print(f"Search demo for {day}")
-def book_flow(user:str)->None:
-    client=user
-    stylist=input("Stylist: ").strip()
-    service=input("Service: ").strip()
-    start=input(f"Start ({ISO}): ").strip()
-    dur=_svc_dur(service)
-    if dur is None:
-        try: dur=int(input("Duration min: ").strip())
-        except ValueError: print("Invalid duration."); return
-    try: end=(datetime.strptime(start,ISO)+timedelta(minutes=dur)).strftime(ISO)
-    except ValueError: print("Invalid start."); return
-    for a in APPTS:
-        if a["stylist"]==stylist and a["status"] not in {"CANCELLED","NO_SHOW"} and _overlaps(a["start"],a["end"],start,end):
-            print("Slot unavailable."); return
-    new_id=_next_id()
-    APPTS.append({"id":new_id,"client":client,"stylist":stylist,"service":service,"start":start,"end":end,"status":"CONFIRMED"})
-    print(f"Booked #{new_id} {client}→{stylist} {start}-{end}"); notify("BOOKED",{"id":new_id})
-def cancel_flow(user:str)->None:
-    mine=[a for a in APPTS if a["client"]==user and a["status"]=="CONFIRMED"]
-    sel=_pick_id(mine,"ID to cancel: "); 
-    if sel is None: return
-    for a in APPTS:
-        if a["id"]==sel and a["client"]==user and a["status"]=="CONFIRMED":
-            a["status"]="CANCELLED"; print(f"Cancelled #{sel}"); notify("CANCELLED",{"id":sel}); return
-    print("Not found.")
-def view_my_appts(user:str)->None:
-    mine=[a for a in APPTS if a["client"]==user]; 
-    if not mine: print("No appointments."); return
-    mine.sort(key=lambda x:x["start"])
-    for a in mine: print(f"#{a['id']} {a['start']}-{a['end']} | {a['stylist']} | {a['service']} | {a['status']}")
+def _overlaps(a_start: str, a_end: str, b_start: str, b_end: str) -> bool:
+    s1, e1 = datetime.strptime(a_start, ISO), datetime.strptime(a_end, ISO)
+    s2, e2 = datetime.strptime(b_start, ISO), datetime.strptime(b_end, ISO)
+    return s1 < e2 and s2 < e1
 
-# stylist actions
-def stylist_view_schedule(user:str)->None:
-    mine=[a for a in APPTS if a["stylist"]==user and a["status"] in {"CONFIRMED","REQUESTED"}]
-    if not mine: print("No upcoming."); return
-    mine.sort(key=lambda x:x["start"])
-    for a in mine: print(f"#{a['id']} {a['start']}-{a['end']} | {a['client']} | {a['service']} | {a['status']}")
-def stylist_add_appt(user:str)->None:
-    client=input("Client: ").strip(); service=input("Service: ").strip(); start=input(f"Start ({ISO}): ").strip()
-    dur=_svc_dur(service) or int(input("Duration min: ").strip())
-    end=(datetime.strptime(start,ISO)+timedelta(minutes=dur)).strftime(ISO)
-    for a in APPTS:
-        if a["stylist"]==user and a["status"] not in {"CANCELLED","NO_SHOW"} and _overlaps(a["start"],a["end"],start,end):
-            print("Slot unavailable."); return
-    new_id=_next_id(); APPTS.append({"id":new_id,"client":client,"stylist":user,"service":service,"start":start,"end":end,"status":"CONFIRMED"})
-    print(f"Added #{new_id} for {client} @ {start}-{end}")
-def stylist_remove_appt(user:str)->None:
-    mine=[a for a in APPTS if a["stylist"]==user and a["status"]=="CONFIRMED"]
-    sel=_pick_id(mine,"ID to remove: "); 
-    if sel is None: return
-    for a in APPTS:
-        if a["id"]==sel and a["stylist"]==user and a["status"]=="CONFIRMED":
-            a["status"]="CANCELLED"; print(f"Removed #{sel}"); notify("REMOVED",{"id":sel}); return
-    print("Not found.")
-def _stylist_mark(user:str,status:str,label:str)->None:
-    mine=[a for a in APPTS if a["stylist"]==user and a["status"]=="CONFIRMED"]
-    sel=_pick_id(mine,f"ID to mark {label}: "); 
-    if sel is None: return
-    for a in APPTS:
-        if a["id"]==sel and a["stylist"]==user and a["status"]=="CONFIRMED":
-            a["status"]=status; print(f"{label} #{sel}"); notify(status,{"id":sel}); return
-    print("Not found.")
-def stylist_mark_complete(user:str)->None: _stylist_mark(user,"COMPLETED","Completed")
-def stylist_mark_no_show(user:str)->None: _stylist_mark(user,"NO_SHOW","No-show")
-def stylist_accept_reservation(user:str)->None: print(f"Accept (demo) by {user}")
-def stylist_decline_reservation(user:str)->None: print(f"Decline (demo) by {user}")
+def _pick_id(rows: list[dict], prompt: str) -> int | None:
+    if not rows:
+        print("None.")
+        return None
+    for a in rows:
+        print(f"#{a['id']:>3} {a['start']}–{a['end']}  | "
+              f"stylist:{a.get('stylist','')}  client:{a.get('client','')}  "
+              f"svc:{a.get('service','')}  {a['status']}")
+    try:
+        return int(input(prompt).strip())
+    except ValueError:
+        print("Invalid ID.")
+        return None
 
-# admin actions
-def admin_view_daily_schedule()->None:
-    d=input("Date (YYYY-MM-DD): ").strip()
-    try: day=datetime.strptime(d,"%Y-%m-%d").date()
-    except ValueError: print("Invalid date."); return
-    rows=[a for a in APPTS if datetime.strptime(a["start"],ISO).date()==day]
-    if not rows: print("No appointments."); return
-    rows.sort(key=lambda a:(a["stylist"],a["start"]))
-    for a in rows: print(f"{a['stylist']:>10} | #{a['id']:>3} | {a['start']}-{a['end']} | {a['client']:<10} | {a['service']:<12} | {a['status']}")
-def admin_print_schedule()->None: print("Print/Export (demo)"); notify("SCHEDULE_PRINTED")
-def manage_users_menu()->None: print("Manage users (demo)")
-def manage_services_menu()->None: print("Manage services (demo)")
-def run_reports()->None: print("Reports (demo)")
+def _dur_from_service(service: str) -> int:
+    """
+    Super simple mapping just so the demo works without a services table.
+    Adjust as you like, or pull real durations from bookings/services later.
+    """
+    svc = service.strip().lower()
+    if "color" in svc:
+        return 60
+    if "trim" in svc:
+        return 15
+    return 30  # default "haircut" style
 
-# generic menu loop
-def _menu_loop(title:str, items:list[tuple[str,callable|None]]):
+# Customer
+
+def client_menu(username: str, appointments: list[dict], bookings: list[dict]) -> None:
     while True:
-        print(f"\n{title}")
-        for i,(label,_) in enumerate(items,1): print(f"{i}) {label}")
-        c=input("> ").strip()
-        if not c.isdigit() or not (1<=int(c)<=len(items)): continue
-        fn=items[int(c)-1][1]
-        if fn is None: break
-        fn()
+        print("\nCustomer Menu")
+        print("1) Book appointment")
+        print("2) Cancel my appointment")
+        print("3) View my appointments")
+        print("4) Back")
+        choice = input("> ").strip()
 
-# three menus
-def client_menu(username:str)->None:
-    _menu_loop("Client Menu",[
-        ("List services",          lambda: list_services()),
-        ("Search available slots", lambda: search_slots()),
-        ("Book appointment",       lambda: book_flow(username)),
-        ("Cancel appointment",     lambda: cancel_flow(username)),
-        ("View my appointments",   lambda: view_my_appts(username)),
-        ("Logout",                 None),
-    ])
+        if choice == "1":
+            _client_book(username, appointments)
+        elif choice == "2":
+            _client_cancel(username, appointments)
+        elif choice == "3":
+            _client_view(username, appointments)
+        elif choice == "4":
+            break
 
-def stylist_menu(username:str)->None:
-    _menu_loop("Stylist Menu",[
-        ("View my schedule",   lambda: stylist_view_schedule(username)),
-        ("Add appointment",    lambda: stylist_add_appt(username)),
-        ("Remove appointment", lambda: stylist_remove_appt(username)),
-        ("Accept reservation", lambda: stylist_accept_reservation(username)),
-        ("Decline reservation",lambda: stylist_decline_reservation(username)),
-        ("Mark COMPLETE",      lambda: stylist_mark_complete(username)),
-        ("Mark NO-SHOW",       lambda: stylist_mark_no_show(username)),
-        ("Logout",             None),
-    ])
+def _client_book(username: str, appointments: list[dict]) -> None:
+    stylist = input("Stylist: ").strip()
+    service = input("Service: ").strip()
+    start   = input(f"Start ({ISO}): ").strip()
 
-def admin_menu()->None:
-    _menu_loop("Admin Menu",[
-        ("View daily schedule", lambda: admin_view_daily_schedule()),
-        ("Print/Export schedule",lambda: admin_print_schedule()),
-        ("Manage users",        lambda: manage_users_menu()),
-        ("Manage services",     lambda: manage_services_menu()),
-        ("Run reports",         lambda: run_reports()),
-        ("Logout",              None),
-    ])
+    try:
+        datetime.strptime(start, ISO)
+    except ValueError:
+        print("Invalid start format.")
+        return
+
+    dur  = _dur_from_service(service)
+    end  = (datetime.strptime(start, ISO) + timedelta(minutes=dur)).strftime(ISO)
+
+    # stylist availability check
+    for a in appointments:
+        if a["stylist"] == stylist and a["status"] not in {"CANCELLED", "NO_SHOW"}:
+            if _overlaps(a["start"], a["end"], start, end):
+                print("Stylist not available at that time.")
+                return
+
+    new_id = _next_id(appointments)
+    appointments.append({
+        "id": new_id,
+        "client": username,
+        "stylist": stylist,
+        "service": service,
+        "start": start,
+        "end": end,
+        "status": "CONFIRMED",
+    })
+    print(f"Booked #{new_id} with {stylist} at {start} for {dur} min.")
+
+def _client_cancel(username: str, appointments: list[dict]) -> None:
+    mine = [a for a in appointments if a["client"] == username and a["status"] == "CONFIRMED"]
+    sel  = _pick_id(mine, "ID to cancel: ")
+    if sel is None:
+        return
+    for a in appointments:
+        if a["id"] == sel and a["client"] == username and a["status"] == "CONFIRMED":
+            a["status"] = "CANCELLED"
+            print(f"Cancelled #{sel}.")
+            return
+    print("Not found.")
+
+def _client_view(username: str, appointments: list[dict]) -> None:
+    mine = [a for a in appointments if a["client"] == username]
+    if not mine:
+        print("No appointments.")
+        return
+    mine.sort(key=lambda x: x["start"])
+    for a in mine:
+        print(f"#{a['id']:>3} {a['start']}–{a['end']}  stylist:{a['stylist']}  "
+              f"svc:{a['service']}  {a['status']}")
+
+# Stylist
+
+def stylist_menu(username: str, appointments: list[dict], bookings: list[dict]) -> None:
+    while True:
+        print("\nStylist Menu")
+        print("1) View my schedule")
+        print("2) Add appointment")
+        print("3) Remove appointment")
+        print("4) Mark COMPLETE")
+        print("5) Mark NO-SHOW")
+        print("6) Back")
+        choice = input("> ").strip()
+
+        if choice == "1":
+            _stylist_view(username, appointments)
+        elif choice == "2":
+            _stylist_add(username, appointments)
+        elif choice == "3":
+            _stylist_remove(username, appointments)
+        elif choice == "4":
+            _stylist_mark(username, appointments, "COMPLETED", "Complete")
+        elif choice == "5":
+            _stylist_mark(username, appointments, "NO_SHOW", "No-show")
+        elif choice == "6":
+            break
+
+def _stylist_view(username: str, appointments: list[dict]) -> None:
+    mine = [a for a in appointments if a["stylist"] == username and a["status"] in {"CONFIRMED", "REQUESTED"}]
+    if not mine:
+        print("No upcoming.")
+        return
+    mine.sort(key=lambda x: x["start"])
+    for a in mine:
+        print(f"#{a['id']:>3} {a['start']}–{a['end']}  client:{a['client']}  "
+              f"svc:{a['service']}  {a['status']}")
+
+def _stylist_add(username: str, appointments: list[dict]) -> None:
+    client  = input("Client: ").strip()
+    service = input("Service: ").strip()
+    start   = input(f"Start ({ISO}): ").strip()
+
+    try:
+        datetime.strptime(start, ISO)
+    except ValueError:
+        print("Invalid start format.")
+        return
+
+    dur = _dur_from_service(service)
+    end = (datetime.strptime(start, ISO) + timedelta(minutes=dur)).strftime(ISO)
+
+    for a in appointments:
+        if a["stylist"] == username and a["status"] not in {"CANCELLED", "NO_SHOW"}:
+            if _overlaps(a["start"], a["end"], start, end):
+                print("You already have an appointment at that time.")
+                return
+
+    new_id = _next_id(appointments)
+    appointments.append({
+        "id": new_id,
+        "client": client,
+        "stylist": username,
+        "service": service,
+        "start": start,
+        "end": end,
+        "status": "CONFIRMED",
+    })
+    print(f"Added #{new_id} for {client} at {start}.")
+
+def _stylist_remove(username: str, appointments: list[dict]) -> None:
+    mine = [a for a in appointments if a["stylist"] == username and a["status"] == "CONFIRMED"]
+    sel  = _pick_id(mine, "ID to remove: ")
+    if sel is None:
+        return
+    for a in appointments:
+        if a["id"] == sel and a["stylist"] == username and a["status"] == "CONFIRMED":
+            a["status"] = "CANCELLED"
+            print(f"Removed #{sel}.")
+            return
+    print("Not found.")
+
+def _stylist_mark(username: str, appointments: list[dict], to_status: str, label: str) -> None:
+    mine = [a for a in appointments if a["stylist"] == username and a["status"] == "CONFIRMED"]
+    sel  = _pick_id(mine, f"ID to mark {label}: ")
+    if sel is None:
+        return
+    for a in appointments:
+        if a["id"] == sel and a["stylist"] == username and a["status"] == "CONFIRMED":
+            a["status"] = to_status
+            print(f"{label} #{sel}.")
+            return
+    print("Not found.")
+
+# Admin
+
+def manager_menu(username: str, appointments: list[dict], bookings: list[dict]) -> None:
+    while True:
+        print("\nAdmin Menu")
+        print("1) View daily schedule")
+        print("2) Back")
+        choice = input("> ").strip()
+
+        if choice == "1":
+            _admin_view_daily(appointments)
+        elif choice == "2":
+            break
+
+def _admin_view_daily(appointments: list[dict]) -> None:
+    d = input("Date (YYYY-MM-DD): ").strip()
+    try:
+        day = datetime.strptime(d, "%Y-%m-%d").date()
+    except ValueError:
+        print("Invalid date.")
+        return
+
+    rows = [a for a in appointments if datetime.strptime(a["start"], ISO).date() == day]
+    if not rows:
+        print("No appointments for that day.")
+        return
+
+    rows.sort(key=lambda a: (a["stylist"], a["start"]))
+    print("\nStylist       |  ID | Start            | End              | Client     | Service       | Status")
+    print("-"*90)
+    for a in rows:
+        print(f"{a['stylist']:<13}| {a['id']:>3} | {a['start']:<16} | {a['end']:<16} | "
+              f"{a['client']:<10} | {a['service']:<12} | {a['status']}")
