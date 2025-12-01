@@ -18,7 +18,7 @@ def login(role_input):
         
         #get user info of current line
         username, password, role = line.split(",")
-        #test into with user file
+        #test info with user file
         if(username == user_input and role == role_input):
             if(password == pass_input):
                 return True
