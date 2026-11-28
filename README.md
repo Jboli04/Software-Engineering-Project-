@@ -13,13 +13,16 @@ Make an appointment: the system validates that the user exists and that the appo
 Remove an appointment: cancel what you no longer need
 Persistent storage: appointments are written to and read from a file, so nothing disappears when the program closes
 Input validation: bad input gets caught at the door instead of crashing the party
-How It Flows
+How It Works
+
  Start
    │
    ▼
+   
  Verify user & role
    │
    ▼
+   
  ┌───────────── Main Menu ─────────────┐
  │  1. Make an appointment             │
  │  2. Remove an appointment           │
@@ -27,7 +30,8 @@ How It Flows
  └─────────────────────────────────────┘
    │
    ▼
- Validate input → Check availability → Read/Write file
+   
+Validate input → Check availability → Read/Write file
 My Role: Lead Engineer
 
 I oversaw and built most of the program logic, including:
@@ -36,13 +40,15 @@ Input validation functions
 File read/write functions
 The user menu and its flow
 The checks that confirm a user exists and an appointment is valid
+Makeshift database
+
 Getting Started
+
 bash
 git clone https://github.com/<your-username>/booking-system.git
 cd booking-system
 python main.py
 
-(Adjust the filename to match your entry point.)
 
 What I Learned
 Planning first saves time later
