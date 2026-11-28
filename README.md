@@ -29,7 +29,8 @@ How It Works
  │
  │       2. Remove an appointment   
  │
- │             3. Exit                 │
+ │             3. Exit    
+ │
  └─────────────────────────────────────┘
    │
    ▼
