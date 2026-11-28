@@ -24,11 +24,12 @@ How It Works
    ▼
    
  ┌───────────── Main Menu ─────────────┐
- │  1. Make an appointment     
+ │  
+          1. Make an appointment     
  │
- │  2. Remove an appointment   
+ │       2. Remove an appointment   
  │
- │  3. Exit                            │
+ │             3. Exit                 │
  └─────────────────────────────────────┘
    │
    ▼
